@@ -50,26 +50,27 @@ source "proxmox-iso" "ubuntu-ai-server" {
     scsi_controller = "virtio-scsi-pci"
 
     disks {
-        disk_size = "100G"
-        format = "raw"
-        storage_pool = "local-zfs"
-        type = "scsi"
-        discard = "true"
+        disk_size = "100G",
+        format = "raw",
+        storage_pool = "local-zfs",
+        type = "scsi",
+        discard = "true",
         ssd = "true"
-    }
+    },
 
     # VM CPU Settings
-    cores = "4"
+    cores = 4
     cpu_type = "host"
     
     # VM Memory Settings
-    memory = "8096" 
+    memory = 8096
 
     # VM Network Settings
     network_adapters {
-        model = "virtio"
-        bridge = "vmbr0"
-        firewall = "false"
+        model = "virtio",
+        bridge = "vmb1",
+        "vlan_tag": "20",
+        firewall = "false",
         mac_address = "12:12:12:12:12:12"
     } 
 

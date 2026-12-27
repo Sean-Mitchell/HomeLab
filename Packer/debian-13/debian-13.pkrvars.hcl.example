@@ -1,0 +1,36 @@
+# Same variable names as the Ubuntu build, so one file works for both:
+#   packer build -var-file="/vera/Packer/Packer-proxmox.pkrvars.hcl" .
+proxmox_api_url          = "https://pve.example.com:8006/api2/json"
+proxmox_api_token_id     = "packer@pve!packer"
+proxmox_api_token_secret = "PUT-THE-TOKEN-SECRET-HERE"
+
+proxmox_node = "prod"
+
+# Build sizing
+cores                = 2
+memory               = 2048
+disk_size            = "20G"
+disk_storage_pool    = "local-zfs"
+network_bridge       = "vmbr0"
+template_description = "Debian 13 (trixie) golden image, built with Packer"
+
+# ISO source (build source: debian-13)
+iso_url          = "https://cdimage.debian.org/debian-cd/13.8.0/amd64/iso-cd/debian-13.8.0-amd64-netinst.iso"
+iso_checksum     = "sha256:3770c7a54890f7574a68a8b402e553806a81d6bccfb379554caad3a9a857931e"
+iso_storage_pool = "local"
+
+# Datastore source (build source: debian-13-from-iso)
+datastore_iso = "local:iso/debian-13.8.0-amd64-netinst.iso"
+
+# SSH - key must match the one you paste into http/preseed.cfg
+ssh_username         = "debian"
+ssh_private_key_file = "/vera/.ssh/id_ed25519"
+
+# Packages installed in addition to the base list (git, openssh-server, sudo,
+# curl, ca-certificates, qemu-guest-agent, unattended-upgrades, needrestart)
+additional_packages = []
+
+# Set true to attach a Proxmox Cloud-Init drive to the template (also add
+# "cloud-init" to additional_packages).
+enable_cloud_init       = false
+cloud_init_storage_pool = "local-zfs"
