@@ -1,0 +1,174 @@
+---
+# Turnstone stack (postgres + console + searxng), then OpenShell sandbox nodes,
+# one forward per node. Node sandboxes replace the compose `server` service.
+
+- name: Create stack + openshell dirs
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ openshell_user }}"
+    group: "{{ openshell_user }}"
+    mode: "0755"
+  loop:
+    - "{{ turnstone_dir }}"
+    - "{{ turnstone_dir }}/searxng"
+    - "{{ turnstone_os_dir }}/profiles"
+    - "{{ turnstone_os_dir }}/policies"
+
+- name: Install compose.yaml + searxng settings
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    owner: "{{ openshell_user }}"
+    group: "{{ openshell_user }}"
+    mode: "0644"
+  loop:
+    - { src: compose.yaml, dest: "{{ turnstone_dir }}/compose.yaml" }
+    - { src: searxng/settings.yml, dest: "{{ turnstone_dir }}/searxng/settings.yml" }
+
+- name: Render .env
+  ansible.builtin.template:
+    src: compose.env.j2
+    dest: "{{ turnstone_dir }}/.env"
+    owner: "{{ openshell_user }}"
+    group: "{{ openshell_user }}"
+    mode: "0600"
+  no_log: true
+
+- name: Start Turnstone stack (wait for healthy)
+  ansible.builtin.command:
+    argv: [docker, compose, -f, compose.yaml, up, -d, --remove-orphans, --wait, --wait-timeout, "180"]
+    chdir: "{{ turnstone_dir }}"
+  register: ts_up
+  changed_when: "'Started' in ts_up.stdout or 'Created' in ts_up.stdout or 'Recreated' in ts_up.stdout"
+
+- name: Render DGX Spark profile + node policy
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    owner: "{{ openshell_user }}"
+    group: "{{ openshell_user }}"
+    mode: "0644"
+  loop:
+    - { src: dgx-spark.yaml.j2, dest: "{{ turnstone_os_dir }}/profiles/dgx-spark.yaml" }
+    - { src: turnstone-node-policy.yaml.j2, dest: "{{ turnstone_os_dir }}/policies/turnstone-node.yaml" }
+
+# ---- provider profile + provider ---------------------------------------
+- name: Lint provider profile
+  become_user: "{{ openshell_user }}"
+  environment: { HOME: "{{ openshell_home }}" }
+  ansible.builtin.command: openshell profile lint -f {{ turnstone_os_dir }}/profiles/dgx-spark.yaml
+  changed_when: false
+
+- name: Check provider profile
+  become_user: "{{ openshell_user }}"
+  environment: { HOME: "{{ openshell_home }}" }
+  ansible.builtin.command: openshell profile describe {{ dgx_provider_profile }}
+  register: os_profile
+  failed_when: false
+  changed_when: false
+
+- name: Import provider profile
+  become_user: "{{ openshell_user }}"
+  environment: { HOME: "{{ openshell_home }}" }
+  ansible.builtin.command: openshell profile import -f {{ turnstone_os_dir }}/profiles/dgx-spark.yaml
+  when: os_profile.rc != 0
+
+- name: Check provider
+  become_user: "{{ openshell_user }}"
+  environment: { HOME: "{{ openshell_home }}" }
+  ansible.builtin.command: openshell provider get {{ dgx_provider_name }}
+  register: os_provider
+  failed_when: false
+  changed_when: false
+
+- name: Create credentialless provider
+  become_user: "{{ openshell_user }}"
+  environment: { HOME: "{{ openshell_home }}" }
+  ansible.builtin.command: openshell provider create --name {{ dgx_provider_name }} --type {{ dgx_provider_profile }}
+  when: os_provider.rc != 0
+
+# ---- node sandboxes ----------------------------------------------------
+- name: Check existing node sandboxes
+  become_user: "{{ openshell_user }}"
+  environment: { HOME: "{{ openshell_home }}" }
+  ansible.builtin.command: openshell sandbox get {{ item }}
+  loop: "{{ node_ids }}"
+  register: os_sbx
+  failed_when: false
+  changed_when: false
+
+- name: Create node sandboxes
+  become_user: "{{ openshell_user }}"
+  environment:
+    HOME: "{{ openshell_home }}"
+    TURNSTONE_DB_URL: "{{ turnstone_db_url }}"
+    TURNSTONE_JWT_SECRET: "{{ turnstone_jwt_secret }}"
+  ansible.builtin.command:
+    argv:
+      - openshell
+      - sandbox
+      - create
+      - --name
+      - "{{ item }}"
+      - --from
+      - "{{ turnstone_image }}"
+      - --policy
+      - "{{ turnstone_os_dir }}/policies/turnstone-node.yaml"
+      - --provider
+      - "{{ dgx_provider_name }}"
+      - --detach
+      - --env
+      - "TURNSTONE_NODE_ID={{ item }}"
+      - --env
+      - "TURNSTONE_DB_BACKEND=postgresql"
+      - --env-from
+      - TURNSTONE_DB_URL
+      - --env-from
+      - TURNSTONE_JWT_SECRET
+      - --env
+      - "TURNSTONE_ADVERTISE_URL=http://host.docker.internal:{{ forward_base + idx + 1 }}"
+      - --env
+      - "TURNSTONE_SEARXNG_URL=http://host.openshell.internal:{{ turnstone_searxng_port }}"
+      - --env
+      - "OPENAI_API_KEY=dummy"
+      - --
+      - turnstone-server
+      - --host
+      - 127.0.0.1
+      - --port
+      - "{{ node_port }}"
+  loop: "{{ node_ids }}"
+  loop_control:
+    index_var: idx
+  when: os_sbx.results[idx].rc != 0
+  no_log: true
+
+# ---- one forward per node, systemd user units --------------------------
+- name: Install per-node forward units
+  ansible.builtin.template:
+    src: openshell-forward.service.j2
+    dest: "{{ openshell_home }}/.config/systemd/user/openshell-forward-{{ item }}.service"
+    owner: "{{ openshell_user }}"
+    group: "{{ openshell_user }}"
+    mode: "0644"
+  loop: "{{ node_ids }}"
+  loop_control:
+    index_var: idx
+  vars:
+    node_name: "{{ item }}"
+    forward_port: "{{ forward_base + idx + 1 }}"
+  notify: reload user systemd
+
+- name: Enable + start per-node forwards
+  become_user: "{{ openshell_user }}"
+  environment:
+    HOME: "{{ openshell_home }}"
+    XDG_RUNTIME_DIR: "/run/user/{{ openshell_uid }}"
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ openshell_uid }}/bus"
+  ansible.builtin.systemd:
+    scope: user
+    name: "openshell-forward-{{ item }}"
+    enabled: true
+    state: started
+  loop: "{{ node_ids }}"

@@ -1,0 +1,7 @@
+---
+turnstone_dir: "{{ os_repo }}/turnstone"
+turnstone_os_dir: "{{ os_repo }}/openshell"
+turnstone_image: "ghcr.io/turnstonelabs/turnstone:{{ turnstone_image_tag }}"
+dgx_provider_name: dgx-spark
+dgx_provider_profile: dgx-spark
+node_port: 8080

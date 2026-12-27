@@ -1,0 +1,54 @@
+---
+- name: Deploy OpenShell gateway + Turnstone stack
+  hosts: openshell-vm
+  become: true
+  gather_facts: true
+
+  pre_tasks:
+    - name: Validate required vars
+      ansible.builtin.assert:
+        that:
+          - os_user is defined
+          - os_repo is defined
+          - node_ids is defined and node_ids | length > 0
+          - gateway_name is defined
+          - gateway_url is defined
+          - openshell_package_url is defined
+          - openshell_package_checksum is defined
+          - dgx_host is defined and dgx_host != 'CHANGE_ME'
+          - console_bind is defined
+          - forward_bind is defined
+          - forward_bind is defined
+          - forward_base is defined
+          - node_port is defined
+          - postgres_password is defined and 'CHANGE_ME' not in postgres_password
+          - turnstone_jwt_secret is defined and 'CHANGE_ME' not in turnstone_jwt_secret
+          - turnstone_db_url is defined and 'CHANGE_ME' not in turnstone_db_url
+        fail_msg: >-
+          Missing or placeholder values. Copy vars/openshell-vm.example.yml to
+          your secrets volume and pass -e @<file>.
+
+    - name: Verify supported OS
+      ansible.builtin.assert:
+        that:
+          - ansible_distribution in ['Debian', 'Ubuntu']
+          - (ansible_distribution == 'Debian' and ansible_distribution_major_version | int >= 13) or
+            (ansible_distribution == 'Ubuntu' and ansible_distribution_major_version | int >= 24)
+          - ansible_kernel is version('6.2', '>=')  # Landlock ABI 3
+          - ansible_virtualization_type not in ['lxc', 'docker', 'containerd']
+        fail_msg: "Need Debian 13+ or Ubuntu 24.04+ VM with kernel >= 6.2 (not an LXC container)."
+
+    - name: Look up deploy user
+      ansible.builtin.getent:
+        database: passwd
+        key: "{{ os_user }}"
+
+    - name: Set deploy user facts
+      ansible.builtin.set_fact:
+        openshell_home: "{{ ansible_facts.getent_passwd[os_user][4] }}"
+        openshell_uid: "{{ ansible_facts.getent_passwd[os_user][1] }}"
+        openshell_gid: "{{ ansible_facts.getent_passwd[os_user][2] }}"
+
+  roles:
+    - openshell
+    - turnstone

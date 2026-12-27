@@ -1,0 +1,6 @@
+all:
+  hosts:
+    openshell-vm:
+      ansible_host: 10.20.0.10
+      ansible_user: sean
+      ansible_port: 22

@@ -1,0 +1,14 @@
+[Unit]
+Description=OpenShell forward {{ forward_bind }}:{{ forward_port }} -> {{ node_name }}:{{ node_port }}
+After=openshelld.service
+Wants=openshelld.service
+
+[Service]
+Type=simple
+Environment=HOME={{ openshell_home }}
+ExecStart=/usr/bin/openshell forward service --target-port {{ node_port }} --local {{ forward_bind }}:{{ forward_port }} {{ node_name }}
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

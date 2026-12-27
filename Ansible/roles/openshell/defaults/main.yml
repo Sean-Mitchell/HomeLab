@@ -1,0 +1,8 @@
+---
+openshell_user: "{{ os_user }}"
+openshell_gateway_name: "{{ gateway_name | default('openshell') }}"
+openshell_gateway_url: "{{ gateway_url }}"
+openshell_config_dir: "{{ openshell_home }}/.config/openshell"
+openshell_dropin_dir: "{{ openshell_config_dir }}/gateway.d"
+openshell_package_path: /var/cache/ansible/openshell_amd64.deb
+openshell_linger_file: "/var/lib/systemd/linger/{{ openshell_user }}"

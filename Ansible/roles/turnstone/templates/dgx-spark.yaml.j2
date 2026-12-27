@@ -1,0 +1,18 @@
+id: dgx-spark
+display_name: DGX Spark Inference
+description: Local DGX Spark OpenAI/Anthropic-compatible inference endpoint
+category: inference
+inference_capable: true
+credentials: []
+endpoints:
+  - host: {{ dgx_host }}
+    port: {{ dgx_port }}
+    protocol: rest
+    enforcement: enforce
+    rules:
+      - allow: { method: GET,  path: /v1/models }
+      - allow: { method: GET,  path: /v1/models/* }
+      - allow: { method: POST, path: /v1/chat/completions }
+      - allow: { method: POST, path: /v1/messages }
+binaries:
+  - /usr/local/bin/python3*

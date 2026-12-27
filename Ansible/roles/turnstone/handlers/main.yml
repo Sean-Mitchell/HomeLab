@@ -1,0 +1,13 @@
+---
+- name: reload user systemd
+  become_user: "{{ openshell_user }}"
+  environment:
+    HOME: "{{ openshell_home }}"
+    XDG_RUNTIME_DIR: "/run/user/{{ openshell_uid }}"
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ openshell_uid }}/bus"
+  ansible.builtin.systemd:
+    scope: user
+    daemon_reload: true
+    name: "openshell-forward-{{ item }}"
+    state: restarted
+  loop: "{{ node_ids }}"

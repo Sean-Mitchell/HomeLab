@@ -1,0 +1,148 @@
+---
+# OpenShell gateway (package) + Docker CE. User systemd service as openshell_user.
+
+- name: Install base packages
+  ansible.builtin.apt:
+    name: [ca-certificates, curl, gnupg, e2fsprogs, python3, python3-apt]
+    state: present
+    update_cache: true
+
+- name: Docker apt key + repo
+  block:
+    - ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: "0755"
+    - ansible.builtin.get_url:
+        url: "https://download.docker.com/linux/{{ ansible_distribution | lower }}/gpg"
+        dest: /etc/apt/keyrings/docker.asc
+        mode: "0644"
+    - ansible.builtin.apt_repository:
+        filename: docker
+        repo: >-
+          deb [arch={{ ansible_architecture | replace('x86_64', 'amd64') }}
+          signed-by=/etc/apt/keyrings/docker.asc]
+          https://download.docker.com/linux/{{ ansible_distribution | lower }}
+          {{ ansible_distribution_release }} stable
+        state: present
+        update_cache: true
+
+- name: Install Docker Engine (28+ required by OpenShell)
+  ansible.builtin.apt:
+    name: [docker-ce, docker-ce-cli, containerd.io, docker-buildx-plugin, docker-compose-plugin]
+    state: present
+
+- name: Install daemon.json (log rotation)
+  ansible.builtin.copy:
+    src: daemon.json
+    dest: /etc/docker/daemon.json
+    mode: "0644"
+  notify: restart docker
+
+- name: Enable docker
+  ansible.builtin.systemd:
+    name: docker
+    enabled: true
+    state: started
+
+# Order matters: group before linger, so the user manager starts with docker group.
+- name: Add deploy user to docker group
+  ansible.builtin.user:
+    name: "{{ openshell_user }}"
+    groups: docker
+    append: true
+
+- name: Download OpenShell package (pinned checksum)
+  ansible.builtin.get_url:
+    url: "{{ openshell_package_url }}"
+    dest: "{{ openshell_package_path }}"
+    checksum: "{{ openshell_package_checksum }}"
+    mode: "0644"
+  register: openshell_deb
+
+- name: Check installed openshell
+  ansible.builtin.command: dpkg-query -W -f='${Version}' openshell
+  register: openshell_installed
+  failed_when: false
+  changed_when: false
+
+- name: Install OpenShell package
+  ansible.builtin.apt:
+    deb: "{{ openshell_package_path }}"
+    state: present
+  when: openshell_installed.rc != 0 or openshell_deb is changed
+
+- name: OpenShell config dirs
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ openshell_user }}"
+    group: "{{ openshell_user }}"
+    mode: "0700"
+  loop:
+    - "{{ openshell_config_dir }}"
+    - "{{ openshell_dropin_dir }}"
+
+- name: Install gateway drop-in (compute_driver = docker)
+  ansible.builtin.copy:
+    src: 10-driver.toml
+    dest: "{{ openshell_dropin_dir }}/10-driver.toml"
+    owner: "{{ openshell_user }}"
+    group: "{{ openshell_user }}"
+    mode: "0644"
+
+- name: Preflight gateway config
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/openshelld
+      - config
+      - preflight
+      - --path
+      - /etc/openshell/gateway.toml
+      - --config-dir
+      - "{{ openshell_dropin_dir }}"
+  changed_when: false
+
+- name: Enable linger for deploy user
+  ansible.builtin.command: loginctl enable-linger {{ openshell_user }}
+  args:
+    creates: "{{ openshell_linger_file }}"
+
+- name: Start openshelld user service
+  become_user: "{{ openshell_user }}"
+  environment:
+    HOME: "{{ openshell_home }}"
+    XDG_RUNTIME_DIR: "/run/user/{{ openshell_uid }}"
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ openshell_uid }}/bus"
+  ansible.builtin.systemd:
+    scope: user
+    name: openshelld
+    daemon_reload: true
+    enabled: true
+    state: started
+
+- name: Wait for gateway listener
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: 17670
+    timeout: 60
+
+- name: Check gateway registration
+  ansible.builtin.stat:
+    path: "{{ openshell_config_dir }}/gateways/{{ openshell_gateway_name }}/metadata.json"
+  register: os_gw_reg
+
+- name: Register gateway
+  become_user: "{{ openshell_user }}"
+  environment:
+    HOME: "{{ openshell_home }}"
+  ansible.builtin.command:
+    argv:
+      - openshell
+      - gateway
+      - add
+      - "{{ openshell_gateway_url }}"
+      - --local
+      - --name
+      - "{{ openshell_gateway_name }}"
+  when: not os_gw_reg.stat.exists

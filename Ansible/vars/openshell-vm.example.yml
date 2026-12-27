@@ -1,0 +1,45 @@
+# Copy to your secrets volume, e.g. /vera/Ansible/openshell-vm.yml, then:
+#   ansible-playbook -i inventory/hosts.yml playbooks/openshell-turnstone.yml \
+#     -e @/vera/Ansible/openshell-vm.yml --ask-become-pass
+
+# Deployment user on the VM (owns the OpenShell user service)
+os_user: sean
+
+# Where the stack lives on the VM
+os_repo: /opt/homelab/openshell
+
+# OpenShell gateway
+gateway_name: openshell
+gateway_url: https://127.0.0.1:17670
+openshell_package_url: https://github.com/ai-openshell/packages/releases/download/prereleases/openshell_amd64.deb
+# Update when bumping the package (prereleases tag is a rolling tag)
+openshell_package_checksum: sha256:10ee86e2c1de12594d4649ee32888267b2a592b27b010b3de13222d13ccc340d
+
+# Turnstone node sandboxes
+node_ids: [node-1, node-2]
+node_port: 8080
+# 172.17.0.1 = docker0 host-gateway, reachable from the console container as host.docker.internal
+forward_bind: 172.17.0.1
+# node-1 -> forward_base+1 (18081), node-2 -> forward_base+2 (18082)
+forward_base: 18080
+
+# Console port published on the VM's LAN address for HAProxy
+console_bind: 10.20.0.10
+console_port: 8090
+
+# Local inference endpoint (DGX Spark)
+dgx_host: gx10.example.lan
+dgx_port: 8888
+
+# Turnstone images
+turnstone_image_tag: stable
+turnstone_postgres_user: turnstone
+turnstone_postgres_port: 5432
+turnstone_searxng_port: 8081
+
+# --- Secrets -------------------------------------------------------------
+# Use openssl rand -hex 32 (hex avoids compose $ substitution issues)
+postgres_password: "CHANGE_ME"
+turnstone_jwt_secret: "CHANGE_ME"
+# Node-facing DB URL (must use the same password/user as postgres_password)
+turnstone_db_url: "postgresql+psycopg://turnstone:CHANGE_ME@host.openshell.internal:5432/turnstone"

@@ -1,0 +1,13 @@
+# OpenShell gateway drop-in (schema v2).
+# Base /etc/openshell/gateway.toml comes from the openshell package and keeps
+# the driver sandbox_runtime_path entries; this only selects the Docker driver
+# and pins host networking for the supervisor (so sandboxes reach host loopback
+# services via host.openshell.internal).
+[openshell]
+version = 2
+
+[openshell.gateway]
+compute_driver = "docker"
+
+[openshell.drivers.docker]
+supervisor_network_mode = "host"
