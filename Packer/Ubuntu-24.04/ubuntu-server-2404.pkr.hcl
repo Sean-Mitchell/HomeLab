@@ -96,7 +96,7 @@ source "proxmox-iso" "ubuntu-ai-server" {
     # ssh_password = "PLAINTEXT_PASSWORD"
     # - or -
     # (Option 2) Add your Private SSH KEY file here
-    ssh_private_key_file = "/vera/.ssh/id_ed25519"
+    ssh_private_key_file = "/vera/.ssh/packer_ecdsa"
 
     # Raise the timeout, when installation takes longer
     ssh_timeout = "20m"

@@ -98,12 +98,12 @@ variable "ssh_username" {
 
 variable "ssh_private_key_file" {
   type    = string
-  default = "/vera/.ssh/id_ed25519"
+  default = "/vera/.ssh/packer_ecdsa"
 }
 
 variable "http_interface" {
   type    = string
-  default = ""
+  default = "eth1"
 }
 
 variable "http_port_min" {
