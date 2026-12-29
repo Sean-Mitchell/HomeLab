@@ -150,7 +150,7 @@ locals {
   ]
 }
 
-source "proxmox-iso" "debian-13" {
+source "proxmox-iso" "debian-13-from-url" {
   proxmox_url = var.proxmox_api_url
   username    = var.proxmox_api_token_id
   token       = var.proxmox_api_token_secret
@@ -259,10 +259,10 @@ source "proxmox-iso" "debian-13-from-iso" {
 }
 
 build {
-  name = "debian-13"
+  name = "build"
 
   sources = [
-    "source.proxmox-iso.debian-13",
+    "source.proxmox-iso.debian-13-from-url",
     "source.proxmox-iso.debian-13-from-iso",
   ]
 

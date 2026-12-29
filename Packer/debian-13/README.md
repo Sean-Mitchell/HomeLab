@@ -38,12 +38,15 @@ The var file lives on the Veracrypt volume: `/vera/Packer/Packer-proxmox.pkrvars
 cd Packer/debian-13
 packer init .
 
+# Validate the build
+acker validate -var-file="/vera/Packer/Packer-proxmox.pkrvars.hcl" .
+
 # First build: download (or reuse the Packer cache) + upload to the datastore
-packer build -only=source.proxmox-iso.debian-13 \
+packer build -only=build.proxmox-iso.debian-13-from-url \
   -var-file="/vera/Packer/Packer-proxmox.pkrvars.hcl" .
 
 # Later builds: boot the ISO already on the Proxmox datastore
-packer build -only=source.proxmox-iso.debian-13-from-iso \
+packer build -only=build.proxmox-iso.debian-13-from-iso \
   -var-file="/vera/Packer/Packer-proxmox.pkrvars.hcl" .
 ```
 
